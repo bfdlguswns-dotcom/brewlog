@@ -1762,6 +1762,15 @@
     .seg button.on { background: #4d3624; color: #fff; }
     .bean-use-hint { display: none; margin-top: 6px; font-size: 12px; font-weight: 700; color: #3a7c90; background: #eaf2f2; border-radius: 10px; padding: 7px 10px; }
     .bean-use-hint.warn { color: #8a4b3a; background: #f6ece8; }
+    .bean-pick { padding: 8px 0 2px; }
+    .bean-pick-row { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 5px 0 2px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    .bean-pick-row::-webkit-scrollbar { display: none; }
+    .bean-pick-label { font-size: 11px; font-weight: 800; color: #7c6757; }
+    .bean-pick-empty { font-size: 11.5px; color: #7c6757; }
+    .bean-pick-chip { flex: none; border: 1px solid #cfe0e4; background: #fff; color: #4d3624; border-radius: 999px; padding: 8px 13px; font-size: 13px; font-weight: 800; font-family: inherit; cursor: pointer; white-space: nowrap; }
+    .bean-pick-chip small { margin-left: 6px; font-size: 11px; font-weight: 700; color: #7c6757; }
+    .bean-pick-chip.on { background: #4d3624; border-color: #4d3624; color: #fff; }
+    .bean-pick-chip.on small { color: #d7e8ed; }
     .bean-remain { margin: 6px 0 4px; }
     .bean-remain-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; color: #4d3624; }
     .bean-remain-top b { font-size: 14px; }
@@ -2032,7 +2041,8 @@
 
         <div class="field">
           <label>원두 종류</label>
-          <input type="text" id="hdBean" placeholder="예: 에티오피아 예가체프 G1" oninput="backupHandDripDraft()" />
+          <input type="text" id="hdBean" placeholder="예: 에티오피아 예가체프 G1" oninput="backupHandDripDraft()" autocomplete="off" />
+          <div class="bean-pick" id="hdBeanPick"></div>
           <div class="bean-use-hint" id="hdBeanHint"></div>
         </div>
 
@@ -2141,7 +2151,8 @@
 
         <div class="field">
           <label>원두</label>
-          <input type="text" id="esBean" placeholder="예: 하우스 블렌드 다크" />
+          <input type="text" id="esBean" placeholder="예: 하우스 블렌드 다크" autocomplete="off" />
+          <div class="bean-pick" id="esBeanPick"></div>
           <div class="bean-use-hint" id="esBeanHint"></div>
         </div>
 
@@ -5165,14 +5176,7 @@
       const list = loadBeans();
       document.getElementById('beanCount').textContent = list.length + '개';
       document.getElementById('beanList').innerHTML = list.length ? list.map(beanHtml).join('') : '<div class="bean-meta">등록한 원두가 없어요. 위에서 먼저 등록해 보세요.</div>';
-      let dl = document.getElementById('beanNames');
-      if (!dl) {
-        dl = document.createElement('datalist');
-        dl.id = 'beanNames';
-        document.body.appendChild(dl);
-        ['hdBean', 'esBean'].forEach(i => { const e = document.getElementById(i); if (e) e.setAttribute('list', 'beanNames'); });
-      }
-      dl.innerHTML = list.map(b => `<option value="${escB(b.name)}">`).join('');
+      renderBeanPicks();
     }
 
     function initBeans() { renderBeanChips(); renderBeans(); }
@@ -5477,25 +5481,62 @@
       const tag = rem <= 0 ? '<span class="bean-remain-tag empty">소진</span>' : (pct <= 20 ? '<span class="bean-remain-tag low">거의 다 썼어요</span>' : '');
       return `<div class="bean-remain"><div class="bean-remain-top"><span>남은 양 <b>${fmtG(rem)}g</b> / ${amt}g</span>${tag}</div><div class="bean-remain-bar"><i style="width:${pct}%"></i></div></div>`;
     }
+    function renderBeanPicks() {
+      const beans = loadBeans();
+      [['hdBeanPick', 'hdBean'], ['esBeanPick', 'esBean']].forEach(([boxId, inputId]) => {
+        const box = document.getElementById(boxId);
+        if (!box) return;
+        if (!beans.length) { box.innerHTML = '<span class="bean-pick-empty">원두 탭에서 원두를 등록하면 여기서 눌러서 고를 수 있어요</span>'; return; }
+        box.innerHTML = '<div class="bean-pick-label">원두 보관에서 고르기 (눌러서 선택)</div><div class="bean-pick-row">' + beans.map(b =>
+          `<button type="button" class="bean-pick-chip" data-name="${escB(b.name)}" onclick="pickBean('${inputId}', this.dataset.name)">${escB(b.name)}<small>${fmtG(beanRemaining(b))}g</small></button>`).join('') + '</div>';
+      });
+      markBeanPicks();
+    }
+    function pickBean(inputId, name) {
+      const el = document.getElementById(inputId);
+      if (!el) return;
+      el.value = name;
+      el.dispatchEvent(new Event('input', { bubbles: true }));      // 임시 저장 · 안내 줄 갱신
+      markBeanPicks(); updateBeanHints();
+    }
+    function markBeanPicks() {
+      [['hdBeanPick', 'hdBean'], ['esBeanPick', 'esBean']].forEach(([boxId, inputId]) => {
+        const box = document.getElementById(boxId), inp = document.getElementById(inputId);
+        if (!box || !inp) return;
+        const k = beanKey(inp.value);
+        box.querySelectorAll('.bean-pick-chip').forEach(c => c.classList.toggle('on', !!k && beanKey(c.dataset.name) === k));
+      });
+    }
     function updateBeanHints() {
+      markBeanPicks();
       [['DRIP', 'hdBean', 'hdDose', 'hdBeanHint'], ['ESPRESSO', 'esBean', 'esDose', 'esBeanHint']].forEach(([type, nameId, doseId, hintId]) => {
         const el = document.getElementById(hintId);
         if (!el) return;
         const name = (document.getElementById(nameId) || {}).value || '';
         const dose = parseFloat((document.getElementById(doseId) || {}).value);
-        if (!deductEnabled(type) || !beanKey(name)) { el.style.display = 'none'; return; }
-        const b = findBeanIn(loadBeans(), name);
-        el.style.display = 'block';
-        if (!b) { el.className = 'bean-use-hint warn'; el.textContent = '원두 보관에 같은 이름이 없어서 저장해도 잔여량은 그대로예요.'; return; }
-        const rem = beanRemaining(b);
-        el.className = 'bean-use-hint';
-        if (!(dose > 0)) el.textContent = `📦 ${b.name} · 남은 ${fmtG(rem)}g`;
-        else if (dose > rem) { el.className = 'bean-use-hint warn'; el.textContent = `📦 ${b.name} · 남은 ${fmtG(rem)}g (${fmtG(dose)}g 쓰면 0g이 돼요)`; }
-        else el.textContent = `📦 ${b.name} · 남은 ${fmtG(rem)}g → 저장하면 ${fmtG(dose)}g 빠져요`;
+        let cls = 'bean-use-hint', txt = '', show = true;
+        if (!deductEnabled(type) || !beanKey(name)) show = false;
+        else {
+          const b = findBeanIn(loadBeans(), name);
+          if (!b) { cls += ' warn'; txt = '원두 보관에 같은 이름이 없어서 저장해도 잔여량은 그대로예요.'; }
+          else {
+            const rem = beanRemaining(b);
+            if (!(dose > 0)) txt = `📦 ${b.name} · 남은 ${fmtG(rem)}g`;
+            else if (dose > rem) { cls += ' warn'; txt = `📦 ${b.name} · 남은 ${fmtG(rem)}g (${fmtG(dose)}g 쓰면 0g이 돼요)`; }
+            else txt = `📦 ${b.name} · 남은 ${fmtG(rem)}g → 저장하면 ${fmtG(dose)}g 빠져요`;
+          }
+        }
+        const key = show + '|' + cls + '|' + txt;
+        if (el.dataset.k === key) return;                 // 바뀐 게 없으면 화면을 건드리지 않음
+        el.dataset.k = key;
+        el.style.display = show ? 'block' : 'none';
+        el.className = cls;
+        el.textContent = txt;
       });
     }
     ['hdBean', 'hdDose', 'esBean', 'esDose'].forEach(id => { const e = document.getElementById(id); if (e) e.addEventListener('input', updateBeanHints); });
     setInterval(updateBeanHints, 1000);
+    renderBeanPicks();
     updateBeanHints();
 
     // ==================== 화면 켜짐 유지 (Wake Lock) ====================
@@ -5544,7 +5585,7 @@
     if (wakePref()) acquireWake();
 
     // ==================== 앱 버전 · 최신 버전 받기 ====================
-    const APP_VERSION = '2026-12-27 · b4';
+    const APP_VERSION = '2026-12-28 · b5';
     (function showVer() { const el = document.getElementById('appVer'); if (el) el.textContent = APP_VERSION; })();
     async function forceUpdate() {
       showToast('최신 버전을 받아 오는 중이에요…');

@@ -1,6 +1,6 @@
 // 브루 로그 서비스 워커: 한 번 열어 두면 인터넷이 없어도 앱이 열립니다.
 // 앱을 고쳐서 다시 올리면 CACHE 이름의 숫자를 올려 주세요(v1 → v2).
-const CACHE = 'brewlog-v3';
+const CACHE = 'brewlog-v5';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
